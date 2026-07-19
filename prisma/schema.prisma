@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+}
+
+// ---------- Auth.js models ----------
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ---------- Core models ----------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  username      String    @unique
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+
+  accounts Account[]
+  sessions Session[]
+
+  posts             Post[]
+  quizAttempts      QuizAttempt[]
+  badges            Badge[]
+  pointsLedger      PointsLedger[]
+  projectSubmissions ProjectSubmission[]
+}
+
+model Category {
+  id   String @id @default(cuid())
+  name String @unique
+  slug String @unique
+
+  posts        Post[]
+  pointsLedger PointsLedger[]
+}
+
+enum PostType {
+  lesson
+  project
+}
+
+model Post {
+  id             String   @id @default(cuid())
+  title          String
+  slug           String   @unique
+  body           String   @db.Text
+  coverImageUrl  String?
+  type           PostType @default(lesson)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  quiz               Quiz?
+  badges             Badge[]
+  pointsLedger       PointsLedger[]
+  projectSubmissions ProjectSubmission[]
+
+  @@index([categoryId])
+  @@index([authorId])
+}
+
+model Quiz {
+  id        String   @id @default(cuid())
+  postId    String   @unique
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
+  id     String @id @default(cuid())
+  quizId String
+  quiz   Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  text   String
+  order  Int    @default(0)
+
+  options Option[]
+
+  @@index([quizId])
+}
+
+model Option {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  isCorrect  Boolean  @default(false)
+
+  @@index([questionId])
+}
+
+model QuizAttempt {
+  id        String   @id @default(cuid())
+  quizId    String
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers   Json
+  score     Int
+  passed    Boolean
+  createdAt DateTime @default(now())
+
+  @@index([quizId])
+  @@index([userId])
+}
+
+model Badge {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  score     Int
+  earnedAt  DateTime @default(now())
+
+  @@unique([userId, postId])
+  @@index([userId])
+}
+
+enum LedgerReason {
+  quiz_pass
+  project_approved
+}
+
+model PointsLedger {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category     @relation(fields: [categoryId], references: [id])
+  postId     String
+  post       Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  points     Int
+  reason     LedgerReason
+  createdAt  DateTime     @default(now())
+
+  @@index([userId])
+  @@index([categoryId])
+}
+
+enum SubmissionStatus {
+  pending
+  approved
+  rejected
+}
+
+model ProjectSubmission {
+  id         String           @id @default(cuid())
+  postId     String
+  post       Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url        String
+  status     SubmissionStatus @default(pending)
+  createdAt  DateTime         @default(now())
+  reviewedAt DateTime?
+
+  @@index([postId])
+  @@index([userId])
+}
